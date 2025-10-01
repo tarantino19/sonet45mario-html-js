@@ -31,7 +31,7 @@ const gameState = {
     score: 0,
     coins: 0,
     lives: 3,
-    time: 400,
+    time: 600, // Increased by 50% for extended level
     level: 1,
     cameraX: 0,
     deathTimer: 0,
@@ -87,6 +87,9 @@ ctx.imageSmoothingEnabled = false;
 // ==================== AUDIO SETUP ====================
 const audioContext = new (window.AudioContext || window.webkitAudioContext)();
 
+let backgroundMusicTimeout = null;
+let musicPlaying = false;
+
 const playSound = (frequency, duration, type = 'square', volumeStart = 0.3, volumeEnd = 0) => {
     const oscillator = audioContext.createOscillator();
     const gainNode = audioContext.createGain();
@@ -102,6 +105,84 @@ const playSound = (frequency, duration, type = 'square', volumeStart = 0.3, volu
 
     oscillator.start(audioContext.currentTime);
     oscillator.stop(audioContext.currentTime + duration);
+};
+
+const playBackgroundMusic = () => {
+    if (!musicPlaying || gameState.state !== GAME_STATE.PLAYING || (!mario.big && !mario.flower)) return;
+
+    // Simplified Super Mario Bros overworld theme melody
+    const melody = [
+        {note: 659, duration: 0.15}, // E
+        {note: 659, duration: 0.15}, // E
+        {note: 0, duration: 0.15},   // rest
+        {note: 659, duration: 0.15}, // E
+        {note: 0, duration: 0.15},   // rest
+        {note: 523, duration: 0.15}, // C
+        {note: 659, duration: 0.15}, // E
+        {note: 0, duration: 0.15},   // rest
+        {note: 784, duration: 0.15}, // G
+        {note: 0, duration: 0.45},   // rest
+        {note: 392, duration: 0.15}, // G (lower)
+        {note: 0, duration: 0.45},   // rest
+        {note: 523, duration: 0.15}, // C
+        {note: 0, duration: 0.3},    // rest
+        {note: 392, duration: 0.15}, // G
+        {note: 0, duration: 0.3},    // rest
+        {note: 330, duration: 0.15}, // E (lower)
+        {note: 0, duration: 0.3},    // rest
+        {note: 440, duration: 0.15}, // A
+        {note: 0, duration: 0.15},   // rest
+        {note: 494, duration: 0.15}, // B
+        {note: 0, duration: 0.15},   // rest
+        {note: 466, duration: 0.15}, // Bb
+        {note: 440, duration: 0.15}, // A
+        {note: 0, duration: 0.15},   // rest
+        {note: 392, duration: 0.2},  // G
+        {note: 659, duration: 0.2},  // E
+        {note: 784, duration: 0.2},  // G
+        {note: 880, duration: 0.15}, // A
+        {note: 0, duration: 0.15},   // rest
+        {note: 698, duration: 0.15}, // F
+        {note: 784, duration: 0.15}, // G
+        {note: 0, duration: 0.15},   // rest
+        {note: 659, duration: 0.15}, // E
+        {note: 0, duration: 0.15},   // rest
+        {note: 523, duration: 0.15}, // C
+        {note: 587, duration: 0.15}, // D
+        {note: 494, duration: 0.15}  // B
+    ];
+
+    let time = 0;
+    melody.forEach(({note, duration}) => {
+        if (note > 0) {
+            setTimeout(() => {
+                if (musicPlaying && gameState.state === GAME_STATE.PLAYING) {
+                    playSound(note, duration * 0.9, 'square', 0.08);
+                }
+            }, time * 1000);
+        }
+        time += duration;
+    });
+
+    // Loop the music
+    backgroundMusicTimeout = setTimeout(() => {
+        if (musicPlaying && gameState.state === GAME_STATE.PLAYING && (mario.big || mario.flower)) {
+            playBackgroundMusic();
+        }
+    }, time * 1000);
+};
+
+const startBackgroundMusic = () => {
+    musicPlaying = true;
+    playBackgroundMusic();
+};
+
+const stopBackgroundMusic = () => {
+    musicPlaying = false;
+    if (backgroundMusicTimeout) {
+        clearTimeout(backgroundMusicTimeout);
+        backgroundMusicTimeout = null;
+    }
 };
 
 const sounds = {
@@ -149,6 +230,26 @@ const sounds = {
     },
     powerupAppear: () => {
         playSound(523, 0.5, 'square', 0.1);
+    },
+    victory: () => {
+        // Classic Mario victory fanfare
+        const melody = [
+            {note: 392, duration: 0.15},
+            {note: 523, duration: 0.15},
+            {note: 659, duration: 0.15},
+            {note: 784, duration: 0.3},
+            {note: 659, duration: 0.3},
+            {note: 784, duration: 0.6}
+        ];
+        let time = 0;
+        melody.forEach(({note, duration}) => {
+            setTimeout(() => playSound(note, duration, 'square', 0.2), time);
+            time += duration * 1000;
+        });
+    },
+    firework: () => {
+        playSound(800, 0.1, 'sine', 0.15);
+        setTimeout(() => playSound(1200, 0.2, 'sine', 0.1), 50);
     }
 };
 
@@ -249,6 +350,14 @@ const createFireball = (x, y, direction) => ({
     dead: false
 });
 
+const createFirework = (x, y) => ({
+    x,
+    y,
+    particles: [],
+    exploded: false,
+    life: 60
+});
+
 // ==================== GAME ENTITIES ====================
 let mario = createMario();
 const enemies = [];
@@ -256,11 +365,12 @@ const powerups = [];
 const coins = [];
 const fireballs = [];
 const particles = [];
+const fireworks = [];
 
 // ==================== LEVEL DATA ====================
 // Block types: G=ground, B=brick, ?=question, P=pipe, F=flag
 const level = {
-    width: 212, // in tiles
+    width: 318, // in tiles (extended by 50%)
     height: 27,
     data: []
 };
@@ -276,8 +386,8 @@ const initLevel = () => {
         level.data[level.height - 2][x] = 'G';
     }
 
-    // Gaps
-    const gaps = [[69, 71], [86, 88], [153, 155]];
+    // Gaps (including new gaps in extended section)
+    const gaps = [[69, 71], [86, 88], [153, 155], [195, 197], [230, 232], [265, 267]];
     gaps.forEach(([start, end]) => {
         for (let x = start; x <= end; x++) {
             level.data[level.height - 1][x] = 0;
@@ -313,6 +423,7 @@ const initLevel = () => {
     // Brick blocks area
     level.data[level.height - 7][100] = 'B';
     level.data[level.height - 7][101] = '?coin';
+    level.data[level.height - 7][105] = '?mushroom'; // Fire flower powerup in middle of game
     level.data[level.height - 7][106] = '?coin';
     level.data[level.height - 7][109] = '?coin';
     level.data[level.height - 7][112] = '?coin';
@@ -335,14 +446,58 @@ const initLevel = () => {
     level.data[level.height - 7][169] = '?mushroom';
     level.data[level.height - 7][170] = 'B';
 
-    // Pipes
+    // Extended section - More blocks and powerups
+    // Brick area around x=185-190
+    for (let x = 185; x <= 190; x++) {
+        level.data[level.height - 7][x] = 'B';
+    }
+    level.data[level.height - 7][187] = '?coin';
+
+    // Question blocks area around x=200-210
+    level.data[level.height - 7][200] = '?coin';
+    level.data[level.height - 7][203] = '?coin';
+    level.data[level.height - 7][206] = '?mushroom';
+    level.data[level.height - 11][203] = '?coin';
+
+    // Floating brick platform around x=215-220
+    for (let x = 215; x <= 220; x++) {
+        level.data[level.height - 11][x] = 'B';
+    }
+    level.data[level.height - 11][217] = '?coin';
+
+    // More blocks around x=235-245
+    level.data[level.height - 7][235] = 'B';
+    level.data[level.height - 7][236] = '?coin';
+    level.data[level.height - 7][237] = 'B';
+    level.data[level.height - 7][240] = '?coin';
+    level.data[level.height - 7][243] = '?coin';
+
+    // High floating blocks around x=250-255
+    for (let x = 250; x <= 255; x++) {
+        level.data[level.height - 13][x] = 'B';
+    }
+    level.data[level.height - 13][252] = '?coin';
+
+    // Final stretch blocks around x=270-280
+    level.data[level.height - 7][270] = 'B';
+    level.data[level.height - 7][271] = '?coin';
+    level.data[level.height - 7][272] = 'B';
+    level.data[level.height - 7][275] = '?coin';
+    level.data[level.height - 7][278] = '?mushroom';
+
+    // Pipes (including new pipes in extended section)
     const pipes = [
         { x: 28, height: 2 },
         { x: 38, height: 3 },
         { x: 46, height: 4 },
         { x: 57, height: 4 },
         { x: 163, height: 2 },
-        { x: 179, height: 2 }
+        { x: 179, height: 2 },
+        { x: 210, height: 3 },
+        { x: 225, height: 2 },
+        { x: 248, height: 4 },
+        { x: 260, height: 3 },
+        { x: 283, height: 2 }
     ];
 
     pipes.forEach(pipe => {
@@ -352,30 +507,30 @@ const initLevel = () => {
         }
     });
 
-    // Flag pole
+    // Flag pole (moved to extend level by 50%)
     for (let y = level.height - 3; y >= level.height - 12; y--) {
-        level.data[y][198] = 'POLE';
+        level.data[y][297] = 'POLE';
     }
-    level.data[level.height - 12][197] = 'FLAG';
+    level.data[level.height - 12][296] = 'FLAG';
 
-    // Castle
+    // Castle (moved to extend level by 50%)
     for (let y = level.height - 3; y >= level.height - 7; y--) {
-        for (let x = 202; x <= 207; x++) {
+        for (let x = 301; x <= 306; x++) {
             level.data[y][x] = 'CASTLE';
         }
     }
 
-    // Stairs before flag
+    // Stairs before flag (moved to extend level by 50%)
     for (let i = 0; i < 4; i++) {
         for (let j = 0; j <= i; j++) {
-            level.data[level.height - 3 - j][189 + i] = 'STAIR';
+            level.data[level.height - 3 - j][288 + i] = 'STAIR';
         }
     }
 
-    // Stairs after flag
+    // Stairs after flag (moved to extend level by 50%)
     for (let i = 0; i < 5; i++) {
         for (let j = 0; j <= i; j++) {
-            level.data[level.height - 3 - j][199 + i] = 'STAIR';
+            level.data[level.height - 3 - j][298 + i] = 'STAIR';
         }
     }
 };
@@ -384,14 +539,14 @@ const initLevel = () => {
 const spawnEnemies = () => {
     enemies.length = 0;
 
-    // Goombas
-    const goombaPositions = [22, 40, 51, 54, 82, 84, 97, 99, 114, 116, 122, 124, 126, 128, 174, 176];
+    // Goombas (including new ones in extended section)
+    const goombaPositions = [22, 40, 51, 54, 82, 84, 97, 99, 114, 116, 122, 124, 126, 128, 174, 176, 188, 190, 204, 206, 218, 220, 233, 235, 237, 252, 254, 268, 270, 272, 280, 282];
     goombaPositions.forEach(x => {
         enemies.push(createGoomba(x * TILE_SIZE, (level.height - 4) * TILE_SIZE));
     });
 
-    // Koopas
-    const koopaPositions = [30, 108, 121, 163];
+    // Koopas (including new ones in extended section)
+    const koopaPositions = [30, 108, 121, 163, 198, 228, 245, 263, 277];
     koopaPositions.forEach(x => {
         enemies.push(createKoopa(x * TILE_SIZE, (level.height - 5) * TILE_SIZE));
     });
@@ -628,12 +783,14 @@ const marioHit = () => {
         mario.growing = 30;
         mario.invincible = 120;
         mario.height = MARIO_HEIGHT;
+        stopBackgroundMusic(); // Stop music when Mario shrinks
         sounds.bump();
     } else {
         gameState.state = GAME_STATE.DYING;
         gameState.deathTimer = 120;
         mario.velocityY = -12;
         gameState.lives--;
+        stopBackgroundMusic(); // Stop music when Mario dies
         sounds.die();
     }
 };
@@ -806,13 +963,18 @@ const updatePowerups = () => {
                     mario.growing = 30;
                     gameState.score += 1000;
                     sounds.powerup();
+                    startBackgroundMusic(); // Start music when becoming big
                 }
             } else if (powerup.type === 'fireflower') {
+                const wasBig = mario.big || mario.flower;
                 mario.big = true;
                 mario.flower = true;
                 mario.height = MARIO_BIG_HEIGHT;
                 gameState.score += 1000;
                 sounds.powerup();
+                if (!wasBig) {
+                    startBackgroundMusic(); // Start music when becoming big
+                }
             }
             powerup.collected = true;
         }
@@ -880,14 +1042,64 @@ const updateFireballs = () => {
 
 // ==================== FLAG ====================
 const checkFlagCollision = () => {
-    const flagX = 198 * TILE_SIZE;
+    const flagX = 297 * TILE_SIZE; // Updated for extended level
 
     if (mario.x + mario.width >= flagX && mario.x <= flagX + TILE_SIZE && gameState.state === GAME_STATE.PLAYING) {
         gameState.state = GAME_STATE.WIN;
-        gameState.winTimer = 180;
+        gameState.winTimer = 300; // Extended for fireworks show
         mario.velocityX = 0;
+        stopBackgroundMusic(); // Stop background music for victory
         sounds.flagpole();
+
+        // Start victory music after flagpole sound
+        setTimeout(() => sounds.victory(), 800);
     }
+};
+
+// ==================== FIREWORKS ====================
+const updateFireworks = () => {
+    if (gameState.state === GAME_STATE.WIN) {
+        // Spawn fireworks randomly during victory
+        if (Math.random() < 0.08 && gameState.winTimer > 50) {
+            const x = gameState.cameraX + Math.random() * CANVAS_WIDTH;
+            const y = 100 + Math.random() * 200;
+            const firework = createFirework(x, y);
+
+            // Create explosion particles
+            const colors = ['#FF0000', '#FFD700', '#00FF00', '#0000FF', '#FF00FF', '#FFFFFF'];
+            for (let i = 0; i < 30; i++) {
+                const angle = (Math.PI * 2 * i) / 30;
+                const speed = 2 + Math.random() * 2;
+                firework.particles.push({
+                    x: 0,
+                    y: 0,
+                    velocityX: Math.cos(angle) * speed,
+                    velocityY: Math.sin(angle) * speed,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    life: 40 + Math.random() * 20
+                });
+            }
+            firework.exploded = true;
+            fireworks.push(firework);
+            sounds.firework();
+        }
+    }
+
+    fireworks.forEach(firework => {
+        firework.life--;
+        firework.particles.forEach(particle => {
+            particle.x += particle.velocityX;
+            particle.y += particle.velocityY;
+            particle.velocityY += 0.15; // Gravity
+            particle.life--;
+        });
+
+        firework.particles = firework.particles.filter(p => p.life > 0);
+
+        if (firework.life <= 0 || firework.particles.length === 0) {
+            fireworks.splice(fireworks.indexOf(firework), 1);
+        }
+    });
 };
 
 // ==================== RENDERING ====================
@@ -1379,6 +1591,75 @@ const drawFireballs = () => {
     });
 };
 
+const drawFireworks = () => {
+    fireworks.forEach(firework => {
+        firework.particles.forEach(particle => {
+            const px = Math.floor(firework.x + particle.x - gameState.cameraX);
+            const py = Math.floor(firework.y + particle.y);
+
+            ctx.fillStyle = particle.color;
+            ctx.fillRect(px, py, 3, 3);
+
+            // Add glow effect
+            ctx.globalAlpha = 0.5;
+            ctx.fillRect(px - 1, py - 1, 5, 5);
+            ctx.globalAlpha = 1;
+        });
+    });
+};
+
+const drawPrincess = () => {
+    if (gameState.state !== GAME_STATE.WIN) return;
+
+    const castleX = 303 * TILE_SIZE;
+    const princessX = Math.floor(castleX - gameState.cameraX);
+    const princessY = (level.height - 8) * TILE_SIZE;
+
+    // Dress
+    ctx.fillStyle = '#FF69B4';
+    ctx.fillRect(princessX + 4, princessY + 12, 16, 12);
+    ctx.fillRect(princessX + 2, princessY + 16, 20, 8);
+
+    // Arms
+    ctx.fillStyle = '#FFE4B5';
+    ctx.fillRect(princessX + 2, princessY + 12, 3, 8);
+    ctx.fillRect(princessX + 19, princessY + 12, 3, 8);
+
+    // Crown
+    ctx.fillStyle = '#FFD700';
+    ctx.fillRect(princessX + 7, princessY, 10, 3);
+    ctx.fillRect(princessX + 8, princessY - 2, 2, 2);
+    ctx.fillRect(princessX + 12, princessY - 2, 2, 2);
+
+    // Hair
+    ctx.fillStyle = '#FFA500';
+    ctx.fillRect(princessX + 6, princessY + 3, 12, 6);
+
+    // Face
+    ctx.fillStyle = '#FFE4B5';
+    ctx.fillRect(princessX + 8, princessY + 4, 8, 8);
+
+    // Eyes
+    ctx.fillStyle = '#0000FF';
+    ctx.fillRect(princessX + 9, princessY + 6, 2, 2);
+    ctx.fillRect(princessX + 13, princessY + 6, 2, 2);
+
+    // Smile
+    ctx.fillStyle = '#FF0000';
+    ctx.fillRect(princessX + 10, princessY + 10, 4, 1);
+
+    // Earrings
+    ctx.fillStyle = '#FFD700';
+    ctx.fillRect(princessX + 7, princessY + 8, 2, 2);
+    ctx.fillRect(princessX + 15, princessY + 8, 2, 2);
+
+    // Dress details
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(princessX + 10, princessY + 14, 4, 2);
+    ctx.fillRect(princessX + 8, princessY + 18, 2, 2);
+    ctx.fillRect(princessX + 14, princessY + 18, 2, 2);
+};
+
 const drawHUD = () => {
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, CANVAS_WIDTH, 32);
@@ -1443,10 +1724,17 @@ const gameLoop = (currentTime) => {
         gameState.winTimer--;
         mario.y = Math.min(mario.y + 2, (level.height - 3) * TILE_SIZE - mario.height);
 
+        // Move Mario towards castle
+        if (mario.x < 300 * TILE_SIZE) {
+            mario.x += 1;
+        }
+
+        // Update fireworks
+        updateFireworks();
+
         if (gameState.winTimer <= 0) {
-            // Level complete
-            alert('Level Complete! Score: ' + gameState.score);
-            location.reload();
+            // Victory screen stays visible, no reload
+            gameState.winTimer = 0;
         }
     }
 
@@ -1458,9 +1746,36 @@ const gameLoop = (currentTime) => {
     drawCoins();
     drawPowerups();
     drawEnemies();
+    drawPrincess(); // Draw princess at castle during victory
     drawFireballs();
     drawMario();
+    drawFireworks(); // Draw fireworks on top
     drawHUD();
+
+    // Victory message overlay
+    if (gameState.state === GAME_STATE.WIN && gameState.winTimer <= 250) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(0, CANVAS_HEIGHT / 2 - 60, CANVAS_WIDTH, 120);
+
+        ctx.fillStyle = '#FFD700';
+        ctx.font = 'bold 32px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('PRINCESS SAVED!', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '16px monospace';
+        ctx.fillText(`Score: ${gameState.score}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 20);
+
+        if (gameState.winTimer === 0) {
+            ctx.font = '12px monospace';
+            ctx.fillText('Press SPACE to play again', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 45);
+
+            // Allow restart
+            if (keys.jump) {
+                location.reload();
+            }
+        }
+    }
 
     requestAnimationFrame(gameLoop);
 };
@@ -1473,11 +1788,13 @@ const startGame = () => {
     spawnEnemies();
     mario = createMario();
     mario.y = (level.height - 5) * TILE_SIZE;
+
+    // Music will start when Mario gets a powerup
 };
 
 const resetLevel = () => {
     gameState.state = GAME_STATE.PLAYING;
-    gameState.time = 400;
+    gameState.time = 600; // Increased by 50% for extended level
     mario = createMario();
     mario.y = (level.height - 5) * TILE_SIZE;
     gameState.cameraX = 0;
@@ -1487,6 +1804,8 @@ const resetLevel = () => {
     fireballs.length = 0;
     initLevel();
     spawnEnemies();
+
+    // Music will start when Mario gets a powerup
 };
 
 // Initialize level and entities before game loop
