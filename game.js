@@ -31,7 +31,7 @@ const gameState = {
     score: 0,
     coins: 0,
     lives: 3,
-    time: 600, // Increased by 50% for extended level
+    time: 600, // Level 1: 600 seconds
     level: 1,
     cameraX: 0,
     deathTimer: 0,
@@ -273,6 +273,27 @@ const createMario = () => ({
     fireballCooldown: 0
 });
 
+const createKupal = (x, y) => ({
+    type: 'kupal',
+    x,
+    y,
+    width: 32,
+    height: 32,
+    velocityX: 1.5,
+    velocityY: 0,
+    health: 10,
+    maxHealth: 10,
+    dead: false,
+    deathTimer: 0,
+    attackTimer: 0,
+    jumpTimer: 0,
+    breatheFireTimer: 0,
+    direction: -1,
+    invincible: 0,
+    hitFlash: 0,
+    defeated: false
+});
+
 const createGoomba = (x, y) => ({
     type: 'goomba',
     x,
@@ -366,6 +387,8 @@ const coins = [];
 const fireballs = [];
 const particles = [];
 const fireworks = [];
+let kupal = null;
+let bossFireballs = [];
 
 // ==================== LEVEL DATA ====================
 // Block types: G=ground, B=brick, ?=question, P=pipe, F=flag
@@ -379,6 +402,21 @@ const level = {
 const initLevel = () => {
     // Create empty level
     level.data = Array(level.height).fill(null).map(() => Array(level.width).fill(0));
+
+    if (gameState.level === 2) {
+        initLevel2();
+        return;
+    }
+
+    if (gameState.level === 3) {
+        initLevel3();
+        return;
+    }
+
+    initLevel1();
+};
+
+const initLevel1 = () => {
 
     // Ground (bottom 2 rows)
     for (let x = 0; x < level.width; x++) {
@@ -535,9 +573,352 @@ const initLevel = () => {
     }
 };
 
+const initLevel2 = () => {
+    // LEVEL 2 - Inspired by classic Mario, 10-20% harder than Level 1
+    // Difficulty increases:
+    // - Wider gaps (4 tiles vs 2-3 tiles in level 1)
+    // - More frequent gaps (10 vs 6 in level 1)
+    // - 15 pipes (vs 11 in level 1), many are taller
+    // - Higher platforms requiring precise jumps
+    // - More enemies: 37 goombas (vs 32), 10 koopas (vs 9)
+    // - Less time: 540 seconds (vs 600 in level 1)
+    // - More challenging enemy placements near gaps and platforms
+
+    // Ground (bottom 2 rows) - with more gaps for difficulty
+    for (let x = 0; x < level.width; x++) {
+        level.data[level.height - 1][x] = 'G';
+        level.data[level.height - 2][x] = 'G';
+    }
+
+    // Wider and more frequent gaps (10-20% harder)
+    const gaps = [[45, 48], [68, 72], [85, 89], [112, 116], [145, 149], [168, 172], [192, 196], [218, 222], [245, 249], [268, 272]];
+    gaps.forEach(([start, end]) => {
+        for (let x = start; x <= end; x++) {
+            level.data[level.height - 1][x] = 0;
+            level.data[level.height - 2][x] = 0;
+        }
+    });
+
+    // Question blocks and bricks - Level 2 layout (inspired by classic Mario)
+    // Starting area - quick introduction
+    level.data[level.height - 7][12] = '?coin';
+    level.data[level.height - 7][15] = 'B';
+    level.data[level.height - 7][16] = '?mushroom';
+    level.data[level.height - 7][17] = 'B';
+
+    // First challenging section - high platforms
+    for (let x = 22; x <= 26; x++) {
+        level.data[level.height - 11][x] = 'B';
+    }
+    level.data[level.height - 11][24] = '?coin';
+
+    // Mid-air brick challenge
+    for (let x = 32; x <= 38; x++) {
+        level.data[level.height - 9][x] = 'B';
+    }
+    level.data[level.height - 9][35] = '?coin';
+    level.data[level.height - 13][35] = '?coin';
+
+    // Question block area
+    level.data[level.height - 7][52] = '?coin';
+    level.data[level.height - 7][55] = '?coin';
+    level.data[level.height - 7][58] = '?mushroom';
+    level.data[level.height - 11][55] = '?coin';
+
+    // Brick pyramid challenge
+    for (let i = 0; i < 5; i++) {
+        for (let j = 0; j <= i; j++) {
+            level.data[level.height - 7 - j][75 + i] = 'B';
+        }
+    }
+    level.data[level.height - 9][77] = '?coin';
+
+    // Floating platforms section
+    for (let x = 92; x <= 96; x++) {
+        level.data[level.height - 11][x] = 'B';
+    }
+    level.data[level.height - 11][94] = '?coin';
+
+    for (let x = 100; x <= 104; x++) {
+        level.data[level.height - 13][x] = 'B';
+    }
+    level.data[level.height - 13][102] = '?coin';
+
+    // Long brick stretch with coins
+    for (let x = 118; x <= 128; x++) {
+        level.data[level.height - 7][x] = 'B';
+    }
+    level.data[level.height - 7][120] = '?coin';
+    level.data[level.height - 7][123] = '?mushroom';
+    level.data[level.height - 7][126] = '?coin';
+
+    // High floating platform challenge
+    for (let x = 135; x <= 140; x++) {
+        level.data[level.height - 15][x] = 'B';
+    }
+    level.data[level.height - 15][137] = '?coin';
+
+    // Scattered blocks area
+    level.data[level.height - 7][155] = 'B';
+    level.data[level.height - 7][156] = '?coin';
+    level.data[level.height - 7][157] = 'B';
+    level.data[level.height - 11][160] = '?coin';
+    level.data[level.height - 9][163] = '?coin';
+
+    // Another pyramid
+    for (let i = 0; i < 6; i++) {
+        for (let j = 0; j <= i; j++) {
+            level.data[level.height - 7 - j][175 + i] = 'B';
+        }
+    }
+    level.data[level.height - 10][178] = '?mushroom';
+
+    // Extended section - challenging platforms
+    for (let x = 200; x <= 205; x++) {
+        level.data[level.height - 7][x] = 'B';
+    }
+    level.data[level.height - 7][202] = '?coin';
+
+    for (let x = 210; x <= 213; x++) {
+        level.data[level.height - 12][x] = 'B';
+    }
+    level.data[level.height - 12][211] = '?coin';
+
+    // Tricky floating blocks
+    level.data[level.height - 9][225] = 'B';
+    level.data[level.height - 11][228] = 'B';
+    level.data[level.height - 9][231] = 'B';
+    level.data[level.height - 7][234] = '?coin';
+
+    // Final stretch - intense section
+    for (let x = 252; x <= 257; x++) {
+        level.data[level.height - 7][x] = 'B';
+    }
+    level.data[level.height - 7][254] = '?coin';
+    level.data[level.height - 7][256] = '?mushroom';
+
+    for (let x = 264; x <= 268; x++) {
+        level.data[level.height - 11][x] = 'B';
+    }
+    level.data[level.height - 11][266] = '?coin';
+
+    // Pre-flag challenge
+    for (let x = 280; x <= 285; x++) {
+        level.data[level.height - 13][x] = 'B';
+    }
+    level.data[level.height - 13][282] = '?coin';
+
+    // Pipes - more pipes and taller ones
+    const pipes = [
+        { x: 20, height: 3 },
+        { x: 30, height: 4 },
+        { x: 42, height: 5 },
+        { x: 62, height: 3 },
+        { x: 82, height: 4 },
+        { x: 108, height: 5 },
+        { x: 132, height: 3 },
+        { x: 150, height: 4 },
+        { x: 165, height: 5 },
+        { x: 188, height: 3 },
+        { x: 206, height: 4 },
+        { x: 238, height: 5 },
+        { x: 255, height: 3 },
+        { x: 275, height: 4 },
+        { x: 288, height: 2 }
+    ];
+
+    pipes.forEach(pipe => {
+        for (let h = 0; h < pipe.height; h++) {
+            level.data[level.height - 3 - h][pipe.x] = 'PL';
+            level.data[level.height - 3 - h][pipe.x + 1] = 'PR';
+        }
+    });
+
+    // Flag pole
+    for (let y = level.height - 3; y >= level.height - 12; y--) {
+        level.data[y][297] = 'POLE';
+    }
+    level.data[level.height - 12][296] = 'FLAG';
+
+    // Castle
+    for (let y = level.height - 3; y >= level.height - 7; y--) {
+        for (let x = 301; x <= 306; x++) {
+            level.data[y][x] = 'CASTLE';
+        }
+    }
+
+    // Stairs before flag
+    for (let i = 0; i < 4; i++) {
+        for (let j = 0; j <= i; j++) {
+            level.data[level.height - 3 - j][288 + i] = 'STAIR';
+        }
+    }
+
+    // Stairs after flag
+    for (let i = 0; i < 5; i++) {
+        for (let j = 0; j <= i; j++) {
+            level.data[level.height - 3 - j][298 + i] = 'STAIR';
+        }
+    }
+};
+
+const initLevel3 = () => {
+    // LEVEL 3 - FINAL BOSS LEVEL: Castle/Dungeon themed with Kupal
+    // Shorter level focused on platforming challenge leading to boss arena
+    // Time limit: 480 seconds (even less than level 2 for intensity)
+
+    // Ground with lava gaps
+    for (let x = 0; x < level.width; x++) {
+        level.data[level.height - 1][x] = 'G';
+        level.data[level.height - 2][x] = 'G';
+    }
+
+    // Larger, more dangerous lava gaps
+    const lavaGaps = [[60, 65], [95, 101], [130, 136], [165, 171], [195, 201]];
+    lavaGaps.forEach(([start, end]) => {
+        for (let x = start; x <= end; x++) {
+            level.data[level.height - 1][x] = 0;
+            level.data[level.height - 2][x] = 0;
+        }
+    });
+
+    // Question blocks - fewer powerups for difficulty
+    level.data[level.height - 7][15] = '?coin';
+    level.data[level.height - 7][22] = '?mushroom';
+    level.data[level.height - 11][28] = '?coin';
+
+    // Challenging brick platforms
+    for (let x = 42; x <= 48; x++) {
+        level.data[level.height - 9][x] = 'B';
+    }
+    level.data[level.height - 9][45] = '?coin';
+
+    // High floating platforms
+    for (let x = 55; x <= 60; x++) {
+        level.data[level.height - 13][x] = 'B';
+    }
+    level.data[level.height - 13][57] = '?coin';
+
+    // Moving platform section (static bricks)
+    for (let x = 78; x <= 82; x++) {
+        level.data[level.height - 11][x] = 'B';
+    }
+    
+    for (let x = 90; x <= 94; x++) {
+        level.data[level.height - 9][x] = 'B';
+    }
+    level.data[level.height - 9][92] = '?mushroom';
+
+    // Castle tower structures
+    for (let y = level.height - 3; y >= level.height - 10; y--) {
+        level.data[y][100] = 'CASTLE';
+        level.data[y][101] = 'CASTLE';
+    }
+
+    // Tricky platform sequence
+    for (let x = 115; x <= 118; x++) {
+        level.data[level.height - 15][x] = 'B';
+    }
+    level.data[level.height - 15][116] = '?coin';
+
+    for (let x = 125; x <= 130; x++) {
+        level.data[level.height - 11][x] = 'B';
+    }
+    level.data[level.height - 11][127] = '?coin';
+
+    // Pre-boss area platforms
+    for (let x = 155; x <= 162; x++) {
+        level.data[level.height - 7][x] = 'B';
+    }
+    level.data[level.height - 7][158] = '?mushroom';
+
+    for (let x = 170; x <= 175; x++) {
+        level.data[level.height - 13][x] = 'B';
+    }
+    level.data[level.height - 13][172] = '?coin';
+
+    // Boss arena starts at x=220
+    // Elevated platform areas for boss fight
+    for (let x = 220; x <= 225; x++) {
+        level.data[level.height - 9][x] = 'B';
+    }
+
+    for (let x = 270; x <= 275; x++) {
+        level.data[level.height - 9][x] = 'B';
+    }
+
+    // Central boss arena floor is ground
+    for (let x = 230; x <= 265; x++) {
+        level.data[level.height - 1][x] = 'G';
+        level.data[level.height - 2][x] = 'G';
+    }
+
+    // Boss bridge at end (after defeating Kupal)
+    for (let x = 280; x <= 290; x++) {
+        level.data[level.height - 1][x] = 'G';
+        level.data[level.height - 2][x] = 'G';
+    }
+
+    // Victory castle at end
+    for (let y = level.height - 3; y >= level.height - 9; y--) {
+        for (let x = 295; x <= 302; x++) {
+            level.data[y][x] = 'CASTLE';
+        }
+    }
+
+    // Castle towers
+    for (let y = level.height - 10; y >= level.height - 14; y--) {
+        level.data[y][295] = 'CASTLE';
+        level.data[y][296] = 'CASTLE';
+        level.data[y][301] = 'CASTLE';
+        level.data[y][302] = 'CASTLE';
+    }
+
+    // Pipes - castle themed
+    const pipes = [
+        { x: 28, height: 3 },
+        { x: 50, height: 4 },
+        { x: 85, height: 3 },
+        { x: 120, height: 2 },
+        { x: 165, height: 3 },
+        { x: 200, height: 4 }
+    ];
+
+    pipes.forEach(pipe => {
+        for (let h = 0; h < pipe.height; h++) {
+            level.data[level.height - 3 - h][pipe.x] = 'PL';
+            level.data[level.height - 3 - h][pipe.x + 1] = 'PR';
+        }
+    });
+
+    // Victory bridge
+    for (let i = 0; i < 4; i++) {
+        for (let j = 0; j <= i; j++) {
+            level.data[level.height - 3 - j][291 + i] = 'STAIR';
+        }
+    }
+};
+
 // ==================== ENEMY SPAWNING ====================
 const spawnEnemies = () => {
     enemies.length = 0;
+    kupal = null;
+    bossFireballs = [];
+
+    if (gameState.level === 2) {
+        spawnEnemiesLevel2();
+        return;
+    }
+
+    if (gameState.level === 3) {
+        spawnEnemiesLevel3();
+        return;
+    }
+
+    spawnEnemiesLevel1();
+};
+
+const spawnEnemiesLevel1 = () => {
 
     // Goombas (including new ones in extended section)
     const goombaPositions = [22, 40, 51, 54, 82, 84, 97, 99, 114, 116, 122, 124, 126, 128, 174, 176, 188, 190, 204, 206, 218, 220, 233, 235, 237, 252, 254, 268, 270, 272, 280, 282];
@@ -550,6 +931,62 @@ const spawnEnemies = () => {
     koopaPositions.forEach(x => {
         enemies.push(createKoopa(x * TILE_SIZE, (level.height - 5) * TILE_SIZE));
     });
+};
+
+const spawnEnemiesLevel2 = () => {
+    // Level 2: ~15% more enemies in trickier positions
+    // 37 Goombas (vs 32 in level 1)
+    const goombaPositions = [
+        // Early section - start easy
+        18, 25, 28,
+        // Around first gap - more challenging
+        40, 43, 50, 53,
+        // Around pipes and platforms
+        60, 65, 73, 76, 79,
+        // Mid section - clusters for difficulty
+        90, 93, 95, 98,
+        // Around second gap area
+        110, 113, 117, 120,
+        // Dense section
+        130, 133, 136, 139, 142,
+        // After big gap
+        152, 158, 162, 166,
+        // Extended difficult section
+        195, 199, 203, 207,
+        // Near the end
+        240, 243, 246, 250, 253,
+        // Final challenge
+        276, 279, 283, 286
+    ];
+    goombaPositions.forEach(x => {
+        enemies.push(createGoomba(x * TILE_SIZE, (level.height - 4) * TILE_SIZE));
+    });
+
+    // 10 Koopas (vs 9 in level 1) - placed strategically near gaps and platforms
+    const koopaPositions = [34, 70, 87, 105, 125, 170, 185, 215, 260, 290];
+    koopaPositions.forEach(x => {
+        enemies.push(createKoopa(x * TILE_SIZE, (level.height - 5) * TILE_SIZE));
+    });
+};
+
+const spawnEnemiesLevel3 = () => {
+    // Level 3: Castle themed - fewer regular enemies, focus on boss
+    // Strategic enemy placement leading to boss fight
+    
+    // Early castle guards - Koopas (adjusted positions)
+    const koopaPositions = [25, 48, 75, 108, 142, 175, 205];
+    koopaPositions.forEach(x => {
+        enemies.push(createKoopa(x * TILE_SIZE, (level.height - 5) * TILE_SIZE));
+    });
+
+    // Goomba minions - fewer but strategically placed (adjusted positions)
+    const goombaPositions = [35, 55, 68, 85, 115, 150, 180, 210];
+    goombaPositions.forEach(x => {
+        enemies.push(createGoomba(x * TILE_SIZE, (level.height - 4) * TILE_SIZE));
+    });
+
+    // Spawn KUPAL - the boss at position x=248 (in boss arena)
+    kupal = createKupal(248 * TILE_SIZE, (level.height - 5) * TILE_SIZE);
 };
 
 // ==================== COLLISION DETECTION ====================
@@ -672,11 +1109,17 @@ const updateMario = (deltaTime) => {
         marioHit();
     }
 
-    // Animation
-    mario.animTimer += deltaTime;
-    if (mario.animTimer > 100) {
+    // Animation - only when moving on ground
+    if (mario.onGround && Math.abs(mario.velocityX) > 0.5) {
+        mario.animTimer += deltaTime;
+        const animSpeed = Math.abs(mario.velocityX) > 3 ? 80 : 120; // Faster animation when running
+        if (mario.animTimer > animSpeed) {
+            mario.animTimer = 0;
+            mario.animFrame = (mario.animFrame + 1) % 4;
+        }
+    } else {
+        mario.animFrame = 0; // Reset to standing frame when not moving
         mario.animTimer = 0;
-        mario.animFrame = (mario.animFrame + 1) % 3;
     }
 
     // Update camera
@@ -874,6 +1317,193 @@ const updateKoopa = (koopa) => {
     }
 };
 
+const updateKupal = () => {
+    if (!kupal || kupal.dead) return;
+
+    // Only update Kupal when he's near the player (within 600 pixels)
+    const distanceToMario = Math.abs(mario.x - kupal.x);
+    const shouldBeActive = distanceToMario < 600;
+
+    // Update invincibility flash
+    if (kupal.invincible > 0) {
+        kupal.invincible--;
+    }
+
+    if (kupal.hitFlash > 0) {
+        kupal.hitFlash--;
+    }
+
+    // Apply gravity
+    kupal.velocityY += GRAVITY;
+    kupal.y += kupal.velocityY;
+    
+    // Only move and attack if player is close
+    if (shouldBeActive) {
+        kupal.x += kupal.velocityX;
+    }
+
+    // Update direction based on velocity
+    if (kupal.velocityX > 0) kupal.direction = 1;
+    if (kupal.velocityX < 0) kupal.direction = -1;
+
+    // Ground collision
+    const bottomY = kupal.y + kupal.height;
+    if (isSolid(getTileAt(kupal.x + 2, bottomY)) || isSolid(getTileAt(kupal.x + kupal.width - 2, bottomY))) {
+        kupal.y = Math.floor(bottomY / TILE_SIZE) * TILE_SIZE - kupal.height;
+        kupal.velocityY = 0;
+    }
+
+    // Wall collision - bounce back
+    if (isSolid(getTileAt(kupal.x + (kupal.velocityX > 0 ? kupal.width : 0), kupal.y + kupal.height / 2))) {
+        kupal.velocityX *= -1;
+    }
+
+    // Only do AI patterns when player is near
+    if (!shouldBeActive) return;
+
+    // Boss AI patterns
+    kupal.attackTimer++;
+    kupal.jumpTimer++;
+    kupal.breatheFireTimer++;
+
+    // Pattern 1: Jump occasionally
+    if (kupal.jumpTimer > 120 && kupal.velocityY === 0) {
+        kupal.velocityY = -8;
+        kupal.jumpTimer = 0;
+    }
+
+    // Pattern 2: Breathe fire towards Mario (only when close)
+    if (kupal.breatheFireTimer > 90) {
+        const directionToMario = mario.x > kupal.x ? 1 : -1;
+        bossFireballs.push({
+            x: kupal.x + kupal.width / 2,
+            y: kupal.y + kupal.height / 2,
+            velocityX: directionToMario * 3,
+            velocityY: -2,
+            width: 12,
+            height: 12,
+            bounces: 0
+        });
+        kupal.breatheFireTimer = 0;
+        sounds.fireball();
+    }
+
+    // Pattern 3: Chase Mario
+    if (Math.abs(mario.x - kupal.x) < 400) {
+        const speed = 1.5;
+        if (mario.x > kupal.x) {
+            kupal.velocityX = Math.min(kupal.velocityX + 0.2, speed);
+        } else {
+            kupal.velocityX = Math.max(kupal.velocityX - 0.2, -speed);
+        }
+    }
+
+    // Keep boss in arena (x: 220-275 tiles)
+    if (kupal.x < 220 * TILE_SIZE) {
+        kupal.x = 220 * TILE_SIZE;
+        kupal.velocityX = Math.abs(kupal.velocityX);
+    }
+    if (kupal.x > 275 * TILE_SIZE) {
+        kupal.x = 275 * TILE_SIZE;
+        kupal.velocityX = -Math.abs(kupal.velocityX);
+    }
+
+    // Check collision with Mario
+    if (gameState.state === GAME_STATE.PLAYING && !mario.invincible) {
+        checkKupalMarioCollision();
+    }
+
+    // Check collision with Mario's fireballs
+    fireballs.forEach(fireball => {
+        if (checkCollisionAABB(fireball, kupal) && kupal.invincible === 0) {
+            kupal.health--;
+            kupal.invincible = 30;
+            kupal.hitFlash = 30;
+            fireball.dead = true;
+            gameState.score += 500;
+            sounds.stomp();
+
+            if (kupal.health <= 0) {
+                kupal.dead = true;
+                kupal.deathTimer = 120;
+                kupal.defeated = true;
+                gameState.score += 5000;
+                sounds.flagpole();
+            }
+        }
+    });
+};
+
+const checkKupalMarioCollision = () => {
+    const marioBox = {
+        x: mario.x,
+        y: mario.y,
+        width: mario.width,
+        height: mario.growing > 0 ? MARIO_BIG_HEIGHT : mario.height
+    };
+
+    if (checkCollisionAABB(marioBox, kupal)) {
+        // Stomp detection - can damage Kupal by jumping on him
+        if (mario.velocityY > 0 && marioBox.y + marioBox.height - 12 < kupal.y + kupal.height / 2 && kupal.invincible === 0) {
+            kupal.health--;
+            kupal.invincible = 30;
+            kupal.hitFlash = 30;
+            mario.velocityY = -8;
+            gameState.score += 500;
+            sounds.stomp();
+
+            if (kupal.health <= 0) {
+                kupal.dead = true;
+                kupal.deathTimer = 120;
+                kupal.defeated = true;
+                gameState.score += 5000;
+                sounds.flagpole();
+            }
+        } else if (kupal.invincible === 0) {
+            // Hit by boss
+            marioHit();
+        }
+    }
+};
+
+const updateBossFireballs = () => {
+    bossFireballs.forEach((fireball, index) => {
+        fireball.velocityY += GRAVITY;
+        fireball.x += fireball.velocityX;
+        fireball.y += fireball.velocityY;
+
+        // Ground collision
+        const bottomY = fireball.y + fireball.height;
+        if (isSolid(getTileAt(fireball.x, bottomY))) {
+            fireball.velocityY = -3;
+            fireball.bounces++;
+        }
+
+        // Check collision with Mario
+        if (gameState.state === GAME_STATE.PLAYING && !mario.invincible) {
+            const marioBox = {
+                x: mario.x,
+                y: mario.y,
+                width: mario.width,
+                height: mario.growing > 0 ? MARIO_BIG_HEIGHT : mario.height
+            };
+
+            if (checkCollisionAABB(fireball, marioBox)) {
+                marioHit();
+                bossFireballs.splice(index, 1);
+            }
+        }
+
+        // Remove if off screen or too many bounces
+        if (fireball.bounces > 5 || 
+            fireball.x < gameState.cameraX - 100 || 
+            fireball.x > gameState.cameraX + CANVAS_WIDTH + 100 ||
+            fireball.y > CANVAS_HEIGHT) {
+            bossFireballs.splice(index, 1);
+        }
+    });
+};
+
 const checkEnemyMarioCollision = (enemy) => {
     const marioBox = {
         x: mario.x,
@@ -1042,6 +1672,9 @@ const updateFireballs = () => {
 
 // ==================== FLAG ====================
 const checkFlagCollision = () => {
+    // Level 3 uses boss victory instead
+    if (gameState.level === 3) return;
+
     const flagX = 297 * TILE_SIZE; // Updated for extended level
 
     if (mario.x + mario.width >= flagX && mario.x <= flagX + TILE_SIZE && gameState.state === GAME_STATE.PLAYING) {
@@ -1053,6 +1686,23 @@ const checkFlagCollision = () => {
 
         // Start victory music after flagpole sound
         setTimeout(() => sounds.victory(), 800);
+    }
+};
+
+const checkBossVictory = () => {
+    // Only for level 3
+    if (gameState.level !== 3) return;
+    if (!kupal || !kupal.defeated) return;
+
+    // Victory castle is at x=298 (after boss bridge)
+    const castleX = 298 * TILE_SIZE;
+
+    if (mario.x >= castleX && gameState.state === GAME_STATE.PLAYING) {
+        gameState.state = GAME_STATE.WIN;
+        gameState.winTimer = 300;
+        mario.velocityX = 0;
+        stopBackgroundMusic();
+        sounds.victory();
     }
 };
 
@@ -1217,23 +1867,41 @@ const drawLevel = () => {
         }
     }
 
-    // Draw clouds
-    const cloudY = [80, 120, 90];
-    const cloudX = [100, 300, 500, 700, 1100, 1400, 1800, 2300, 2700];
-    cloudX.forEach((cx, i) => {
-        const cy = cloudY[i % cloudY.length];
-        const cloudX = cx - gameState.cameraX;
+    // Draw clouds (or moon for level 2)
+    if (gameState.level === 2) {
+        // Draw moon
+        const moonX = 600 - gameState.cameraX * 0.3; // Parallax effect
+        const moonY = 60;
 
-        // Cloud body
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(cloudX + 8, cy, 32, 16);
-        ctx.fillRect(cloudX + 16, cy - 8, 16, 24);
-        ctx.fillRect(cloudX, cy + 8, 48, 8);
+        ctx.fillStyle = '#F0E68C';
+        ctx.fillRect(moonX + 8, moonY, 32, 32);
+        ctx.fillRect(moonX + 4, moonY + 8, 40, 16);
+        ctx.fillRect(moonX, moonY + 12, 48, 8);
 
-        // Cloud details
-        ctx.fillRect(cloudX + 4, cy + 12, 8, 4);
-        ctx.fillRect(cloudX + 36, cy + 12, 8, 4);
-    });
+        // Moon craters
+        ctx.fillStyle = '#DAA520';
+        ctx.fillRect(moonX + 12, moonY + 8, 6, 6);
+        ctx.fillRect(moonX + 26, moonY + 14, 8, 8);
+        ctx.fillRect(moonX + 16, moonY + 20, 4, 4);
+    } else {
+        // Draw clouds for level 1
+        const cloudY = [80, 120, 90];
+        const cloudX = [100, 300, 500, 700, 1100, 1400, 1800, 2300, 2700];
+        cloudX.forEach((cx, i) => {
+            const cy = cloudY[i % cloudY.length];
+            const cloudX = cx - gameState.cameraX;
+
+            // Cloud body
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(cloudX + 8, cy, 32, 16);
+            ctx.fillRect(cloudX + 16, cy - 8, 16, 24);
+            ctx.fillRect(cloudX, cy + 8, 48, 8);
+
+            // Cloud details
+            ctx.fillRect(cloudX + 4, cy + 12, 8, 4);
+            ctx.fillRect(cloudX + 36, cy + 12, 8, 4);
+        });
+    }
 
     // Draw bushes
     const bushX = [150, 450, 850, 1250, 1650, 2050];
@@ -1306,18 +1974,44 @@ const drawMario = () => {
             // Overalls
             ctx.fillStyle = '#0000FF';
             ctx.fillRect(mx + 4, my + 8, 6, 3);
-            ctx.fillRect(mx + 2, my + 11, 3, 3);
-            ctx.fillRect(mx + 9, my + 11, 3, 3);
+
+            // Legs - animated based on animFrame
+            if (mario.animFrame === 0) {
+                // Standing
+                ctx.fillRect(mx + 4, my + 11, 2, 3);
+                ctx.fillRect(mx + 8, my + 11, 2, 3);
+            } else if (mario.animFrame === 1) {
+                // Left leg forward
+                ctx.fillRect(mx + 3, my + 11, 2, 3);
+                ctx.fillRect(mx + 9, my + 11, 2, 3);
+            } else if (mario.animFrame === 2) {
+                // Both legs together
+                ctx.fillRect(mx + 5, my + 11, 4, 3);
+            } else {
+                // Right leg forward
+                ctx.fillRect(mx + 2, my + 11, 2, 3);
+                ctx.fillRect(mx + 10, my + 11, 2, 3);
+            }
 
             // Buttons
             ctx.fillStyle = '#FFD700';
             ctx.fillRect(mx + 5, my + 8, 1, 1);
             ctx.fillRect(mx + 8, my + 8, 1, 1);
 
-            // Shoes
+            // Shoes - animated based on animFrame
             ctx.fillStyle = '#8B4513';
-            ctx.fillRect(mx + 2, my + 14, 4, 2);
-            ctx.fillRect(mx + 8, my + 14, 4, 2);
+            if (mario.animFrame === 0) {
+                ctx.fillRect(mx + 4, my + 14, 2, 2);
+                ctx.fillRect(mx + 8, my + 14, 2, 2);
+            } else if (mario.animFrame === 1) {
+                ctx.fillRect(mx + 3, my + 14, 2, 2);
+                ctx.fillRect(mx + 9, my + 14, 2, 2);
+            } else if (mario.animFrame === 2) {
+                ctx.fillRect(mx + 5, my + 14, 4, 2);
+            } else {
+                ctx.fillRect(mx + 2, my + 14, 2, 2);
+                ctx.fillRect(mx + 10, my + 14, 2, 2);
+            }
         } else {
             // Big Mario
             // Hat
@@ -1345,8 +2039,24 @@ const drawMario = () => {
             // Overalls
             ctx.fillStyle = '#0000FF';
             ctx.fillRect(mx + 4, my + 13, 6, 8);
-            ctx.fillRect(mx + 2, my + 21, 3, 6);
-            ctx.fillRect(mx + 9, my + 21, 3, 6);
+
+            // Legs - animated based on animFrame
+            if (mario.animFrame === 0) {
+                // Standing
+                ctx.fillRect(mx + 3, my + 21, 3, 6);
+                ctx.fillRect(mx + 8, my + 21, 3, 6);
+            } else if (mario.animFrame === 1) {
+                // Left leg forward
+                ctx.fillRect(mx + 2, my + 21, 3, 6);
+                ctx.fillRect(mx + 9, my + 21, 3, 6);
+            } else if (mario.animFrame === 2) {
+                // Both legs together
+                ctx.fillRect(mx + 5, my + 21, 4, 6);
+            } else {
+                // Right leg forward
+                ctx.fillRect(mx + 1, my + 21, 3, 6);
+                ctx.fillRect(mx + 10, my + 21, 3, 6);
+            }
 
             // Buttons
             ctx.fillStyle = '#FFD700';
@@ -1360,10 +2070,20 @@ const drawMario = () => {
             ctx.fillRect(mx + 1, my + 16, 2, 3);
             ctx.fillRect(mx + 11, my + 16, 2, 3);
 
-            // Shoes
+            // Shoes - animated based on animFrame
             ctx.fillStyle = '#8B4513';
-            ctx.fillRect(mx + 2, my + 27, 4, 5);
-            ctx.fillRect(mx + 8, my + 27, 4, 5);
+            if (mario.animFrame === 0) {
+                ctx.fillRect(mx + 3, my + 27, 3, 5);
+                ctx.fillRect(mx + 8, my + 27, 3, 5);
+            } else if (mario.animFrame === 1) {
+                ctx.fillRect(mx + 2, my + 27, 3, 5);
+                ctx.fillRect(mx + 9, my + 27, 3, 5);
+            } else if (mario.animFrame === 2) {
+                ctx.fillRect(mx + 5, my + 27, 4, 5);
+            } else {
+                ctx.fillRect(mx + 1, my + 27, 3, 5);
+                ctx.fillRect(mx + 10, my + 27, 3, 5);
+            }
         }
     }
 };
@@ -1484,6 +2204,139 @@ const drawEnemies = () => {
                 ctx.fillRect(ex + 10, ey + 22, 5, 2);
             }
         }
+    });
+};
+
+const drawKupal = () => {
+    if (!kupal) return;
+    if (kupal.x < gameState.cameraX - 50 || kupal.x > gameState.cameraX + CANVAS_WIDTH + 50) return;
+
+    const kx = Math.floor(kupal.x - gameState.cameraX);
+    const ky = Math.floor(kupal.y);
+
+    // Don't draw if defeated and death animation is done
+    if (kupal.dead && kupal.deathTimer <= 0) return;
+
+    // Flash white when hit
+    const isFlashing = kupal.hitFlash > 0 && Math.floor(kupal.hitFlash / 5) % 2 === 0;
+
+    if (!isFlashing) {
+        // Kupal body - larger, menacing Bowser-like design
+        // Shell/body
+        ctx.fillStyle = '#228B22';
+        ctx.fillRect(kx + 4, ky + 8, 24, 18);
+
+        // Shell spikes
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(kx + 8, ky + 10, 3, 3);
+        ctx.fillRect(kx + 14, ky + 10, 3, 3);
+        ctx.fillRect(kx + 20, ky + 10, 3, 3);
+        ctx.fillRect(kx + 8, ky + 18, 3, 3);
+        ctx.fillRect(kx + 20, ky + 18, 3, 3);
+
+        // Head - bigger and angrier
+        ctx.fillStyle = '#FFD700';
+        ctx.fillRect(kx + 8, ky, 16, 12);
+
+        // Horns
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(kx + 6, ky + 2, 3, 4);
+        ctx.fillRect(kx + 23, ky + 2, 3, 4);
+        ctx.fillRect(kx + 5, ky + 1, 2, 2);
+        ctx.fillRect(kx + 25, ky + 1, 2, 2);
+
+        // Eyes - angry red
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(kx + 10, ky + 4, 4, 4);
+        ctx.fillRect(kx + 18, ky + 4, 4, 4);
+
+        ctx.fillStyle = '#FF0000';
+        ctx.fillRect(kx + 11, ky + 5, 2, 2);
+        ctx.fillRect(kx + 19, ky + 5, 2, 2);
+
+        // Eyebrows (angry)
+        ctx.fillStyle = '#8B4513';
+        ctx.fillRect(kx + 9, ky + 3, 5, 1);
+        ctx.fillRect(kx + 18, ky + 3, 5, 1);
+
+        // Snout/mouth
+        ctx.fillStyle = '#FFE4B5';
+        ctx.fillRect(kx + 10, ky + 8, 12, 6);
+
+        // Fangs
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(kx + 11, ky + 10, 2, 3);
+        ctx.fillRect(kx + 19, ky + 10, 2, 3);
+
+        // Nostrils
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(kx + 13, ky + 9, 2, 2);
+        ctx.fillRect(kx + 17, ky + 9, 2, 2);
+
+        // Arms
+        ctx.fillStyle = '#FFD700';
+        ctx.fillRect(kx + 2, ky + 12, 4, 8);
+        ctx.fillRect(kx + 26, ky + 12, 4, 8);
+
+        // Claws
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(kx + 1, ky + 19, 2, 2);
+        ctx.fillRect(kx + 29, ky + 19, 2, 2);
+
+        // Legs
+        ctx.fillStyle = '#FFD700';
+        ctx.fillRect(kx + 6, ky + 26, 6, 6);
+        ctx.fillRect(kx + 20, ky + 26, 6, 6);
+
+        // Feet
+        ctx.fillStyle = '#8B4513';
+        ctx.fillRect(kx + 5, ky + 30, 7, 2);
+        ctx.fillRect(kx + 20, ky + 30, 7, 2);
+
+        // Tail
+        ctx.fillStyle = '#228B22';
+        const tailX = kupal.direction > 0 ? kx - 4 : kx + kupal.width;
+        ctx.fillRect(tailX, ky + 16, 4, 6);
+        ctx.fillRect(tailX + (kupal.direction > 0 ? -2 : 4), ky + 18, 3, 4);
+    } else {
+        // Flash white when hit
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(kx, ky, 32, 32);
+    }
+
+    // Health bar
+    if (kupal.health > 0) {
+        const barWidth = 32;
+        const barHeight = 4;
+        const healthPercent = kupal.health / kupal.maxHealth;
+
+        // Background
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(kx, ky - 8, barWidth, barHeight);
+
+        // Health
+        ctx.fillStyle = healthPercent > 0.5 ? '#00FF00' : healthPercent > 0.25 ? '#FFFF00' : '#FF0000';
+        ctx.fillRect(kx, ky - 8, barWidth * healthPercent, barHeight);
+    }
+};
+
+const drawBossFireballs = () => {
+    bossFireballs.forEach(fireball => {
+        const fx = Math.floor(fireball.x - gameState.cameraX);
+        const fy = Math.floor(fireball.y);
+
+        // Larger, more menacing fireball
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(fx + 3, fy + 3, 6, 6);
+
+        ctx.fillStyle = '#FFFF00';
+        ctx.fillRect(fx + 2, fy + 2, 8, 8);
+
+        ctx.fillStyle = '#FF4500';
+        ctx.fillRect(fx + 1, fy + 1, 10, 10);
+
+        ctx.fillStyle = '#FF0000';
+        ctx.fillRect(fx, fy, 12, 12);
     });
 };
 
@@ -1673,7 +2526,7 @@ const drawHUD = () => {
     ctx.fillText(`x${gameState.coins.toString().padStart(2, '0')}`, 120, 30);
 
     ctx.fillText(`WORLD`, 230, 20);
-    ctx.fillText(`1-1`, 230, 30);
+    ctx.fillText(`1-${gameState.level}`, 230, 30);
 
     ctx.fillText(`TIME`, 340, 20);
     ctx.fillText(`${gameState.time}`, 340, 30);
@@ -1704,10 +2557,13 @@ const gameLoop = (currentTime) => {
     if (gameState.state === GAME_STATE.PLAYING) {
         updateMario(deltaTime);
         updateEnemies();
+        updateKupal();
+        updateBossFireballs();
         updatePowerups();
         updateCoins();
         updateFireballs();
         checkFlagCollision();
+        checkBossVictory();
     } else if (gameState.state === GAME_STATE.DYING) {
         mario.y += mario.velocityY;
         mario.velocityY += GRAVITY;
@@ -1739,13 +2595,58 @@ const gameLoop = (currentTime) => {
     }
 
     // Render
-    ctx.fillStyle = '#5c94fc';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    // Different sky colors for each level
+    if (gameState.level === 3) {
+        // Dark red/orange castle/lava theme for level 3
+        ctx.fillStyle = '#2a0a0a';
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        
+        // Add lava glow effect at bottom
+        const gradient = ctx.createLinearGradient(0, CANVAS_HEIGHT - 100, 0, CANVAS_HEIGHT);
+        gradient.addColorStop(0, 'rgba(42, 10, 10, 0)');
+        gradient.addColorStop(1, 'rgba(255, 69, 0, 0.3)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, CANVAS_HEIGHT - 100, CANVAS_WIDTH, 100);
+    } else if (gameState.level === 2) {
+        // Night sky for level 2
+        ctx.fillStyle = '#0a0a2e';
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    } else {
+        // Day sky for level 1
+        ctx.fillStyle = '#5c94fc';
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+
+    // Draw stars for level 2
+    if (gameState.level === 2) {
+        ctx.fillStyle = '#FFFFFF';
+        const starPositions = [
+            [50, 60], [120, 40], [200, 80], [280, 50], [350, 70], [420, 45], [500, 90], [580, 55],
+            [650, 75], [100, 120], [250, 100], [400, 110], [550, 95], [700, 120], [150, 150],
+            [800, 60], [900, 80], [1000, 50], [1100, 90], [1200, 70], [1300, 100], [1400, 60],
+            [1500, 85], [1600, 75], [1700, 95], [1800, 55], [1900, 110], [2000, 65], [2100, 80],
+            [2200, 100], [2300, 70], [2400, 90], [2500, 60], [2600, 120], [2700, 75], [2800, 85],
+            [3000, 95], [3200, 65], [3400, 105], [3600, 80], [3800, 70], [4000, 90], [4200, 60]
+        ];
+        starPositions.forEach(([x, y]) => {
+            const starX = x - gameState.cameraX;
+            if (starX > -10 && starX < CANVAS_WIDTH + 10) {
+                ctx.fillRect(starX, y, 2, 2);
+                // Add some larger stars
+                if (x % 5 === 0) {
+                    ctx.fillRect(starX - 1, y, 1, 2);
+                    ctx.fillRect(starX + 2, y, 1, 2);
+                }
+            }
+        });
+    }
 
     drawLevel();
     drawCoins();
     drawPowerups();
     drawEnemies();
+    drawKupal();
+    drawBossFireballs();
     drawPrincess(); // Draw princess at castle during victory
     drawFireballs();
     drawMario();
@@ -1760,7 +2661,12 @@ const gameLoop = (currentTime) => {
         ctx.fillStyle = '#FFD700';
         ctx.font = 'bold 32px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('PRINCESS SAVED!', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
+        
+        if (gameState.level === 3) {
+            ctx.fillText('KUPAL DEFEATED!', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
+        } else {
+            ctx.fillText('LEVEL COMPLETE!', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
+        }
 
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '16px monospace';
@@ -1768,12 +2674,65 @@ const gameLoop = (currentTime) => {
 
         if (gameState.winTimer === 0) {
             ctx.font = '12px monospace';
-            ctx.fillText('Press SPACE to play again', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 45);
-
-            // Allow restart
-            if (keys.jump) {
-                location.reload();
+            let buttonText = '';
+            if (gameState.level === 1) {
+                buttonText = 'Press SPACE for Level 2';
+            } else if (gameState.level === 2) {
+                buttonText = 'Press SPACE for Level 3 (Boss)';
+            } else {
+                buttonText = 'Press SPACE to play again';
             }
+            ctx.fillText(buttonText, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 45);
+
+            // Allow restart or level progression
+            if (keys.jump) {
+                if (gameState.level < 3) {
+                    // Advance to next level
+                    gameState.level++;
+                    gameState.state = GAME_STATE.PLAYING;
+                    gameState.time = gameState.level === 3 ? 480 : gameState.level === 2 ? 540 : 600;
+                    gameState.winTimer = 0;
+                    mario = createMario();
+                    mario.y = (level.height - 5) * TILE_SIZE;
+                    gameState.cameraX = 0;
+                    enemies.length = 0;
+                    powerups.length = 0;
+                    coins.length = 0;
+                    fireballs.length = 0;
+                    fireworks.length = 0;
+                    bossFireballs = [];
+                    kupal = null;
+                    initLevel();
+                    spawnEnemies();
+                    keys.jump = false;
+                } else {
+                    location.reload();
+                }
+            }
+        }
+    }
+
+    // Game Over screen
+    if (gameState.state === GAME_STATE.GAME_OVER) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+        ctx.fillStyle = '#FF0000';
+        ctx.font = 'bold 48px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('GAME OVER', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 40);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '20px monospace';
+        ctx.fillText(`Final Score: ${gameState.score}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 10);
+        ctx.fillText(`Level Reached: 1-${gameState.level}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 40);
+
+        ctx.font = '14px monospace';
+        ctx.fillText('Press SPACE to try again', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 80);
+
+        // Allow restart
+        if (keys.jump) {
+            location.reload();
         }
     }
 
@@ -1794,7 +2753,14 @@ const startGame = () => {
 
 const resetLevel = () => {
     gameState.state = GAME_STATE.PLAYING;
-    gameState.time = 600; // Increased by 50% for extended level
+    // Level 1: 600s, Level 2: 540s, Level 3: 480s
+    if (gameState.level === 3) {
+        gameState.time = 480;
+    } else if (gameState.level === 2) {
+        gameState.time = 540;
+    } else {
+        gameState.time = 600;
+    }
     mario = createMario();
     mario.y = (level.height - 5) * TILE_SIZE;
     gameState.cameraX = 0;
@@ -1802,16 +2768,75 @@ const resetLevel = () => {
     powerups.length = 0;
     coins.length = 0;
     fireballs.length = 0;
+    fireworks.length = 0;
+    bossFireballs = [];
+    kupal = null;
     initLevel();
     spawnEnemies();
 
     // Music will start when Mario gets a powerup
 };
 
+// ==================== LEVEL SELECTION ====================
+const selectLevel = (levelNum) => {
+    if (levelNum < 1 || levelNum > 3) return;
+    
+    // Update active button styling
+    document.querySelectorAll('.level-btn').forEach((btn, index) => {
+        if (index + 1 === levelNum) {
+            btn.classList.add('active');
+        } else {
+            btn.classList.remove('active');
+        }
+    });
+
+    // Reset game state for new level
+    gameState.level = levelNum;
+    gameState.state = GAME_STATE.PLAYING;
+    gameState.score = 0;
+    gameState.coins = 0;
+    gameState.lives = 3;
+    
+    // Set appropriate time for level
+    if (levelNum === 3) {
+        gameState.time = 480;
+    } else if (levelNum === 2) {
+        gameState.time = 540;
+    } else {
+        gameState.time = 600;
+    }
+    
+    // Reset entities
+    mario = createMario();
+    mario.y = (level.height - 5) * TILE_SIZE;
+    gameState.cameraX = 0;
+    enemies.length = 0;
+    powerups.length = 0;
+    coins.length = 0;
+    fireballs.length = 0;
+    fireworks.length = 0;
+    bossFireballs = [];
+    kupal = null;
+    
+    // Initialize new level
+    initLevel();
+    spawnEnemies();
+    
+    // Hide start screen if it's visible
+    document.getElementById('startScreen').classList.add('hidden');
+    
+    stopBackgroundMusic();
+};
+
 // Initialize level and entities before game loop
 initLevel();
 spawnEnemies();
 mario.y = (level.height - 5) * TILE_SIZE;
+
+// Set initial active level button
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.level-btn')[0].classList.add('active');
+});
 
 // Start game loop
 requestAnimationFrame(gameLoop);

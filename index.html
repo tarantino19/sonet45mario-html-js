@@ -1,89 +1,151 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Super Mario Bros - Level 1-1</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Super Mario Broskis - Level 1-1</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
 
-        body {
-            background: #5c94fc;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-            font-family: 'Press Start 2P', monospace;
-            overflow: hidden;
-        }
+            body {
+                background: #5c94fc;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                min-height: 100vh;
+                font-family: "Press Start 2P", monospace;
+                overflow: hidden;
+            }
 
-        #gameContainer {
-            position: relative;
-            background: #000;
-            box-shadow: 0 0 20px rgba(0,0,0,0.5);
-        }
+            #gameContainer {
+                position: relative;
+                background: #000;
+                box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            }
 
-        canvas {
-            display: block;
-            image-rendering: pixelated;
-            image-rendering: crisp-edges;
-        }
+            canvas {
+                display: block;
+                image-rendering: pixelated;
+                image-rendering: crisp-edges;
+            }
 
-        #startScreen {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: #000;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            color: white;
-            font-size: 12px;
-            z-index: 10;
-        }
+            #startScreen {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                background: #000;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                align-items: center;
+                color: white;
+                font-size: 12px;
+                z-index: 10;
+            }
 
-        #startScreen h1 {
-            color: #ff0000;
-            margin-bottom: 30px;
-            font-size: 24px;
-        }
+            #startScreen h1 {
+                color: #ff0000;
+                margin-bottom: 30px;
+                font-size: 24px;
+            }
 
-        #startScreen .instructions {
-            margin-top: 20px;
-            text-align: center;
-            line-height: 1.8;
-            font-size: 10px;
-        }
+            #startScreen .instructions {
+                margin-top: 20px;
+                text-align: center;
+                line-height: 1.8;
+                font-size: 10px;
+            }
 
-        .hidden {
-            display: none !important;
-        }
-    </style>
-</head>
-<body>
-    <div id="gameContainer">
-        <canvas id="gameCanvas" width="768" height="432"></canvas>
-        <div id="startScreen">
-            <h1>SUPER MARIO BROS</h1>
-            <p>Press SPACE to Start</p>
-            <div class="instructions">
-                <p>← → Arrow Keys: Move</p>
-                <p>SPACE: Jump</p>
-                <p>SHIFT: Run / Fire (white Mario)</p>
-                <p></p>
-                <p style="font-size: 8px;">Get mushroom → Become big (red)</p>
-                <p style="font-size: 8px;">Get flower when big → Fire power (white)</p>
-                <p style="font-size: 8px;">Tap SHIFT to shoot fireballs!</p>
+            .hidden {
+                display: none !important;
+            }
+
+            #levelSelector {
+                position: absolute;
+                top: 60px;
+                right: 10px;
+                background: rgba(0, 0, 0, 0.8);
+                border: 2px solid #ffd700;
+                padding: 10px;
+                color: white;
+                font-size: 10px;
+                z-index: 5;
+                border-radius: 4px;
+            }
+
+            #levelSelector h3 {
+                margin: 0 0 8px 0;
+                color: #ffd700;
+                font-size: 11px;
+                text-align: center;
+            }
+
+            .level-btn {
+                display: block;
+                width: 100%;
+                padding: 6px;
+                margin: 4px 0;
+                background: #333;
+                color: white;
+                border: 1px solid #666;
+                cursor: pointer;
+                font-family: "Press Start 2P", monospace;
+                font-size: 9px;
+                transition: all 0.2s;
+            }
+
+            .level-btn:hover {
+                background: #555;
+                border-color: #ffd700;
+                color: #ffd700;
+            }
+
+            .level-btn.active {
+                background: #ffd700;
+                color: #000;
+                border-color: #fff;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="gameContainer">
+            <canvas id="gameCanvas" width="768" height="432"></canvas>
+            <div id="levelSelector">
+                <h3>LEVELS</h3>
+                <button class="level-btn" onclick="selectLevel(1)">
+                    Level 1
+                </button>
+                <button class="level-btn" onclick="selectLevel(2)">
+                    Level 2
+                </button>
+                <button class="level-btn" onclick="selectLevel(3)">
+                    Level 3<br />(Boss)
+                </button>
+            </div>
+            <div id="startScreen">
+                <h1>SUPER MARIO BROSKIS</h1>
+                <p>Press SPACE to Start</p>
+                <div class="instructions">
+                    <p>← → Arrow Keys: Move</p>
+                    <p>SPACE: Jump</p>
+                    <p>SHIFT: Run / Fire (white Mario)</p>
+                    <p></p>
+                    <p style="font-size: 8px">
+                        Get mushroom → Become big (red)
+                    </p>
+                    <p style="font-size: 8px">
+                        Get flower when big → Fire power (white)
+                    </p>
+                    <p style="font-size: 8px">Tap SHIFT to shoot fireballs!</p>
+                </div>
             </div>
         </div>
-    </div>
-    <script src="game.js"></script>
-</body>
+        <script src="game.js"></script>
+    </body>
 </html>
