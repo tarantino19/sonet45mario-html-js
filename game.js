@@ -84,6 +84,48 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
+// ==================== FACE IMAGES ====================
+const faceImages = {
+    loaded: false,
+    images: []
+};
+
+// Preload politician face images
+const preloadFaceImages = async () => {
+    // List of face image filenames (you'll add your images here)
+    const faceFiles = [
+        'politician1.png',
+        'politician2.png',
+        'politician3.png',
+        // Add more as needed
+    ];
+
+    const loadPromises = faceFiles.map(filename => {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => {
+                faceImages.images.push(img);
+                resolve();
+            };
+            img.onerror = () => {
+                console.warn(`Failed to load face image: ${filename}`);
+                resolve(); // Continue even if image fails to load
+            };
+            img.src = `assets/faces/${filename}`;
+        });
+    });
+
+    await Promise.all(loadPromises);
+    faceImages.loaded = true;
+    console.log(`Loaded ${faceImages.images.length} politician face images`);
+};
+
+// Get a random face image
+const getRandomFace = () => {
+    if (faceImages.images.length === 0) return null;
+    return faceImages.images[Math.floor(Math.random() * faceImages.images.length)];
+};
+
 // ==================== AUDIO SETUP ====================
 const audioContext = new (window.AudioContext || window.webkitAudioContext)();
 
@@ -291,7 +333,10 @@ const createKupal = (x, y) => ({
     direction: -1,
     invincible: 0,
     hitFlash: 0,
-    defeated: false
+    defeated: false,
+    faceImage: getRandomFace(),
+    hitRotation: 0,
+    hitSquish: 0
 });
 
 const createGoomba = (x, y) => ({
@@ -304,7 +349,11 @@ const createGoomba = (x, y) => ({
     velocityY: 0,
     dead: false,
     deathTimer: 0,
-    squished: false
+    squished: false,
+    faceImage: getRandomFace(),
+    hitFlash: 0,
+    hitRotation: 0,
+    hitSquish: 0
 });
 
 const createKoopa = (x, y) => ({
@@ -318,7 +367,11 @@ const createKoopa = (x, y) => ({
     dead: false,
     shell: false,
     shellMoving: false,
-    shellTimer: 0
+    shellTimer: 0,
+    faceImage: getRandomFace(),
+    hitFlash: 0,
+    hitRotation: 0,
+    hitSquish: 0
 });
 
 const createMushroom = (x, y) => ({
@@ -1277,6 +1330,17 @@ const updateGoomba = (goomba) => {
         return;
     }
 
+    // Update hit reactions
+    if (goomba.hitFlash > 0) goomba.hitFlash--;
+    if (goomba.hitRotation !== 0) {
+        goomba.hitRotation *= 0.8; // Decay rotation
+        if (Math.abs(goomba.hitRotation) < 0.5) goomba.hitRotation = 0;
+    }
+    if (goomba.hitSquish > 0) {
+        goomba.hitSquish *= 0.8; // Decay squish
+        if (goomba.hitSquish < 0.1) goomba.hitSquish = 0;
+    }
+
     goomba.velocityY += GRAVITY;
     goomba.y += goomba.velocityY;
     goomba.x += goomba.velocityX;
@@ -1295,6 +1359,17 @@ const updateGoomba = (goomba) => {
 };
 
 const updateKoopa = (koopa) => {
+    // Update hit reactions
+    if (koopa.hitFlash > 0) koopa.hitFlash--;
+    if (koopa.hitRotation !== 0) {
+        koopa.hitRotation *= 0.8; // Decay rotation
+        if (Math.abs(koopa.hitRotation) < 0.5) koopa.hitRotation = 0;
+    }
+    if (koopa.hitSquish > 0) {
+        koopa.hitSquish *= 0.8; // Decay squish
+        if (koopa.hitSquish < 0.1) koopa.hitSquish = 0;
+    }
+
     if (koopa.shell && !koopa.shellMoving) {
         koopa.shellTimer++;
         return;
@@ -1331,6 +1406,16 @@ const updateKupal = () => {
 
     if (kupal.hitFlash > 0) {
         kupal.hitFlash--;
+    }
+
+    // Update hit reactions
+    if (kupal.hitRotation !== 0) {
+        kupal.hitRotation *= 0.8; // Decay rotation
+        if (Math.abs(kupal.hitRotation) < 0.5) kupal.hitRotation = 0;
+    }
+    if (kupal.hitSquish > 0) {
+        kupal.hitSquish *= 0.8; // Decay squish
+        if (kupal.hitSquish < 0.1) kupal.hitSquish = 0;
     }
 
     // Apply gravity
@@ -1419,6 +1504,9 @@ const updateKupal = () => {
             kupal.health--;
             kupal.invincible = 30;
             kupal.hitFlash = 30;
+            // Boss hit reaction!
+            kupal.hitRotation = (Math.random() - 0.5) * 30;
+            kupal.hitSquish = 3;
             fireball.dead = true;
             gameState.score += 500;
             sounds.stomp();
@@ -1448,6 +1536,9 @@ const checkKupalMarioCollision = () => {
             kupal.health--;
             kupal.invincible = 30;
             kupal.hitFlash = 30;
+            // Boss stomp hit reaction!
+            kupal.hitRotation = (Math.random() - 0.5) * 40;
+            kupal.hitSquish = 4;
             mario.velocityY = -8;
             gameState.score += 500;
             sounds.stomp();
@@ -1518,6 +1609,10 @@ const checkEnemyMarioCollision = (enemy) => {
             if (enemy.type === 'goomba') {
                 enemy.squished = true;
                 enemy.deathTimer = 30;
+                // Funny hit reaction!
+                enemy.hitFlash = 30;
+                enemy.hitRotation = (Math.random() - 0.5) * 90; // Random spin
+                enemy.hitSquish = 5;
                 mario.velocityY = -6;
                 gameState.score += 100;
                 sounds.stomp();
@@ -1526,14 +1621,24 @@ const checkEnemyMarioCollision = (enemy) => {
                     if (!enemy.shellMoving) {
                         enemy.shellMoving = true;
                         enemy.velocityX = mario.x < enemy.x ? 5 : -5;
+                        // Hit reaction for shell kick
+                        enemy.hitFlash = 20;
+                        enemy.hitRotation = enemy.velocityX > 0 ? 45 : -45;
                     } else {
                         enemy.shellMoving = false;
                         enemy.velocityX = 0;
+                        // Hit reaction for stopping shell
+                        enemy.hitFlash = 20;
+                        enemy.hitRotation = 0;
                     }
                 } else {
                     enemy.shell = true;
                     enemy.height = 16;
                     enemy.velocityX = 0;
+                    // Hit reaction for entering shell
+                    enemy.hitFlash = 30;
+                    enemy.hitRotation = (Math.random() - 0.5) * 60;
+                    enemy.hitSquish = 3;
                 }
                 mario.velocityY = -6;
                 gameState.score += 100;
@@ -1657,6 +1762,10 @@ const updateFireballs = () => {
             if (!enemy.dead && checkCollisionAABB(fireball, enemy)) {
                 enemy.dead = true;
                 enemy.deathTimer = 30;
+                // Funny fireball hit reaction!
+                enemy.hitFlash = 30;
+                enemy.hitRotation = (Math.random() - 0.5) * 180; // Big spin!
+                enemy.hitSquish = 6;
                 fireball.dead = true;
                 gameState.score += 100;
             }
@@ -2104,6 +2213,19 @@ const drawEnemies = () => {
                 ctx.fillRect(ex, ey + 12, 16, 4);
                 ctx.fillStyle = '#654321';
                 ctx.fillRect(ex + 2, ey + 13, 12, 2);
+
+                // Draw squished politician face
+                if (enemy.faceImage) {
+                    ctx.save();
+                    ctx.translate(ex + 8, ey + 14);
+                    ctx.scale(1, 0.3); // Squish it vertically
+                    // Circular clipping
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+                    ctx.clip();
+                    ctx.drawImage(enemy.faceImage, -16, -16, 32, 32);
+                    ctx.restore();
+                }
             } else {
                 // Mushroom head
                 ctx.fillStyle = '#8B4513';
@@ -2118,29 +2240,40 @@ const drawEnemies = () => {
                 ctx.fillStyle = '#A0522D';
                 ctx.fillRect(ex + 3, ey + 9, 10, 5);
 
-                // Eyes (angry expression)
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(ex + 4, ey + 5, 3, 3);
-                ctx.fillRect(ex + 9, ey + 5, 3, 3);
-
-                ctx.fillStyle = '#000000';
-                ctx.fillRect(ex + 5, ey + 6, 2, 2);
-                ctx.fillRect(ex + 10, ey + 6, 2, 2);
-
-                // Eyebrows (angry)
-                ctx.fillStyle = '#000000';
-                ctx.fillRect(ex + 4, ey + 4, 3, 1);
-                ctx.fillRect(ex + 9, ey + 4, 3, 1);
-
-                // Fangs
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(ex + 5, ey + 8, 2, 1);
-                ctx.fillRect(ex + 9, ey + 8, 2, 1);
-
                 // Feet
                 ctx.fillStyle = '#654321';
                 ctx.fillRect(ex + 2, ey + 14, 4, 2);
                 ctx.fillRect(ex + 10, ey + 14, 4, 2);
+
+                // Draw politician face on head (replace eyes/mouth)
+                if (enemy.faceImage) {
+                    ctx.save();
+                    ctx.translate(ex + 8, ey + 4);
+
+                    // Apply hit reactions
+                    if (enemy.hitRotation !== 0) {
+                        ctx.rotate(enemy.hitRotation * Math.PI / 180);
+                    }
+                    if (enemy.hitSquish > 0) {
+                        ctx.scale(1 + enemy.hitSquish * 0.1, 1 - enemy.hitSquish * 0.1);
+                    }
+
+                    // Circular clipping
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+                    ctx.clip();
+
+                    // Flash white when hit
+                    if (enemy.hitFlash > 0 && Math.floor(enemy.hitFlash / 5) % 2 === 0) {
+                        ctx.globalAlpha = 0.5;
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fillRect(-12, -8, 24, 16);
+                        ctx.globalAlpha = 1;
+                    }
+
+                    ctx.drawImage(enemy.faceImage, -12, -8, 24, 16);
+                    ctx.restore();
+                }
             }
         } else if (enemy.type === 'koopa') {
             if (enemy.shell) {
@@ -2159,6 +2292,21 @@ const drawEnemies = () => {
 
                 ctx.fillStyle = '#00AA00';
                 ctx.fillRect(ex + 7, ey + 7, 2, 2);
+
+                // Draw tiny politician face on shell
+                if (enemy.faceImage) {
+                    ctx.save();
+                    ctx.translate(ex + 8, ey + 7);
+                    if (enemy.hitRotation !== 0) {
+                        ctx.rotate(enemy.hitRotation * Math.PI / 180);
+                    }
+                    // Circular clipping
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+                    ctx.clip();
+                    ctx.drawImage(enemy.faceImage, -6, -6, 12, 12);
+                    ctx.restore();
+                }
             } else {
                 // Shell
                 ctx.fillStyle = '#00AA00';
@@ -2176,22 +2324,9 @@ const drawEnemies = () => {
                 ctx.fillStyle = '#00AA00';
                 ctx.fillRect(ex + 7, ey + 13, 2, 2);
 
-                // Head
+                // Head background
                 ctx.fillStyle = '#FFE4B5';
                 ctx.fillRect(ex + 5, ey + 2, 6, 6);
-
-                // Snout
-                ctx.fillStyle = '#FFD4A3';
-                ctx.fillRect(ex + 4, ey + 5, 4, 3);
-
-                // Eyes
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(ex + 6, ey + 3, 2, 2);
-                ctx.fillRect(ex + 9, ey + 3, 2, 2);
-
-                ctx.fillStyle = '#000000';
-                ctx.fillRect(ex + 7, ey + 4, 1, 1);
-                ctx.fillRect(ex + 10, ey + 4, 1, 1);
 
                 // Legs
                 ctx.fillStyle = '#FFE4B5';
@@ -2202,6 +2337,36 @@ const drawEnemies = () => {
                 ctx.fillStyle = '#FFD4A3';
                 ctx.fillRect(ex + 1, ey + 22, 5, 2);
                 ctx.fillRect(ex + 10, ey + 22, 5, 2);
+
+                // Draw politician face on koopa head
+                if (enemy.faceImage) {
+                    ctx.save();
+                    ctx.translate(ex + 8, ey + 4);
+
+                    // Apply hit reactions
+                    if (enemy.hitRotation !== 0) {
+                        ctx.rotate(enemy.hitRotation * Math.PI / 180);
+                    }
+                    if (enemy.hitSquish > 0) {
+                        ctx.scale(1 + enemy.hitSquish * 0.1, 1 - enemy.hitSquish * 0.1);
+                    }
+
+                    // Circular clipping
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+                    ctx.clip();
+
+                    // Flash white when hit
+                    if (enemy.hitFlash > 0 && Math.floor(enemy.hitFlash / 5) % 2 === 0) {
+                        ctx.globalAlpha = 0.5;
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fillRect(-8, -6, 16, 12);
+                        ctx.globalAlpha = 1;
+                    }
+
+                    ctx.drawImage(enemy.faceImage, -8, -6, 16, 12);
+                    ctx.restore();
+                }
             }
         }
     });
@@ -2245,19 +2410,41 @@ const drawKupal = () => {
         ctx.fillRect(kx + 5, ky + 1, 2, 2);
         ctx.fillRect(kx + 25, ky + 1, 2, 2);
 
-        // Eyes - angry red
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(kx + 10, ky + 4, 4, 4);
-        ctx.fillRect(kx + 18, ky + 4, 4, 4);
+        // Draw politician face on Kupal's head
+        if (kupal.faceImage) {
+            ctx.save();
+            ctx.translate(kx + 16, ky + 6);
 
-        ctx.fillStyle = '#FF0000';
-        ctx.fillRect(kx + 11, ky + 5, 2, 2);
-        ctx.fillRect(kx + 19, ky + 5, 2, 2);
+            // Apply hit reactions
+            if (kupal.hitRotation !== 0) {
+                ctx.rotate(kupal.hitRotation * Math.PI / 180);
+            }
+            if (kupal.hitSquish > 0) {
+                ctx.scale(1 + kupal.hitSquish * 0.1, 1 - kupal.hitSquish * 0.1);
+            }
 
-        // Eyebrows (angry)
-        ctx.fillStyle = '#8B4513';
-        ctx.fillRect(kx + 9, ky + 3, 5, 1);
-        ctx.fillRect(kx + 18, ky + 3, 5, 1);
+            // Circular clipping
+            ctx.beginPath();
+            ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.clip();
+
+            ctx.drawImage(kupal.faceImage, -16, -8, 32, 20);
+            ctx.restore();
+        } else {
+            // Eyes - angry red (fallback if no image)
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(kx + 10, ky + 4, 4, 4);
+            ctx.fillRect(kx + 18, ky + 4, 4, 4);
+
+            ctx.fillStyle = '#FF0000';
+            ctx.fillRect(kx + 11, ky + 5, 2, 2);
+            ctx.fillRect(kx + 19, ky + 5, 2, 2);
+
+            // Eyebrows (angry)
+            ctx.fillStyle = '#8B4513';
+            ctx.fillRect(kx + 9, ky + 3, 5, 1);
+            ctx.fillRect(kx + 18, ky + 3, 5, 1);
+        }
 
         // Snout/mouth
         ctx.fillStyle = '#FFE4B5';
@@ -2836,6 +3023,8 @@ mario.y = (level.height - 5) * TILE_SIZE;
 // Set initial active level button
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.level-btn')[0].classList.add('active');
+    // Preload politician face images
+    preloadFaceImages();
 });
 
 // Start game loop
